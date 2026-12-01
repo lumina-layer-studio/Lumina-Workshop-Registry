@@ -74,6 +74,41 @@
         "maxExclusive": "2.0.0",
         "min": "1.0.0"
       }
+    },
+    {
+      "assetBytes": 368576,
+      "assetName": "lumina.bead-pattern-1.0.9.lumina-workshop",
+      "luminaVersion": {
+        "min": "2.0.0"
+      },
+      "manifestSha256": "0a071e10fe4bffaff1810ff9cb2a6f9503ebe485a373750383e120439d0a2cdf",
+      "permissions": [
+        {
+          "name": "image.pick",
+          "reason": "选择并读取拼豆图纸或截图"
+        },
+        {
+          "name": "project.storage",
+          "reason": "保存可继续编辑的拼豆工程"
+        },
+        {
+          "name": "color-library.read",
+          "reason": "预览当前 LUT 或耗材档案色库"
+        },
+        {
+          "name": "handoff.image",
+          "reason": "将确认后的源色 SVG 与兼容 PNG 交给 Lumina 转换"
+        }
+      ],
+      "releaseTag": "v1.0.9",
+      "revocation": null,
+      "sha256": "dc8e1eccca470bc0bbf2a52737f5179b3c9586c8b26719fedbb8823e3779f98b",
+      "state": "active",
+      "version": "1.0.9",
+      "workshopApi": {
+        "maxExclusive": "2.0.0",
+        "min": "1.0.0"
+      }
     }
   ]
 }
