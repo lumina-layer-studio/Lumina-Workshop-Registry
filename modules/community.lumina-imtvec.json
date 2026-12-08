@@ -35,6 +35,37 @@
         "maxExclusive": "2.0.0",
         "min": "1.1.0"
       }
+    },
+    {
+      "assetBytes": 299644,
+      "assetName": "community.lumina-imtvec-3.0.2.lumina-workshop",
+      "luminaVersion": {
+        "min": "2.0.0"
+      },
+      "manifestSha256": "b4a556bb0063eda1017ea5cbe11e12debe6e76f692efaf692ea09b9948584c54",
+      "permissions": [
+        {
+          "name": "image.pick",
+          "reason": "由用户选择要转换的插画，交由本地单模型 ONNX 后端矢量化（源码 Apache-2.0；自训模型 boundary_contour_v4.onnx 遵循 CC-BY-NC-SA-4.0，仅限非商用）"
+        },
+        {
+          "name": "color-library.read",
+          "reason": "交接时读取当前宿主色库 ID，供 Lumina 转换器核对颜色"
+        },
+        {
+          "name": "handoff.image",
+          "reason": "把生成的亚像素共享边界平面矢量 SVG 与兼容 PNG 预览交给 Lumina 转换器"
+        }
+      ],
+      "releaseTag": "v3.0.2",
+      "revocation": null,
+      "sha256": "2de9bb0245824bfb3df2c0bb92381cc187b1f4663c5c576507716ebf287269bd",
+      "state": "active",
+      "version": "3.0.2",
+      "workshopApi": {
+        "maxExclusive": "2.0.0",
+        "min": "1.1.0"
+      }
     }
   ]
 }
