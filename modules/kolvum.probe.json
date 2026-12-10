@@ -6,12 +6,12 @@
   "publisher": "Kolvum",
   "versions": [
     {
-      "version": "1.0.0",
-      "releaseTag": "v1.0.0",
-      "assetName": "kolvum.probe-1.0.0.lumina-workshop",
-      "assetBytes": 104478,
-      "sha256": "c57a42029f6a262b7debcfeb32ed0f35fafc0c07feec7011a1ffe26d721439e2",
-      "manifestSha256": "52147bd9b0986a5db41ef74ec0c36e7dfb7dbb5d3b67557b397f39cdfeb5908d",
+      "version": "1.0.1",
+      "releaseTag": "v1.0.1",
+      "assetName": "kolvum.probe-1.0.1.lumina-workshop",
+      "assetBytes": 134115,
+      "sha256": "a67df6ed89ca3c4d5b303168161c1cf938be5ca271334e0c43b5e390c281c695",
+      "manifestSha256": "acac360572b06dc3fe0f5662a48ae12eaa2546aa68851b9b2a9486137b902f1a",
       "workshopApi": {
         "min": "1.2.0",
         "maxExclusive": "2.0.0"
