@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "kolvum.probe",
+  "repository": "https://github.com/MESFET5198/kolvum-probe-workshop",
+  "official": false,
+  "publisher": "Kolvum",
+  "versions": [
+    {
+      "version": "1.0.1",
+      "releaseTag": "v1.0.1",
+      "assetName": "kolvum.probe-1.0.1.lumina-workshop",
+      "assetBytes": 134115,
+      "sha256": "a67df6ed89ca3c4d5b303168161c1cf938be5ca271334e0c43b5e390c281c695",
+      "manifestSha256": "acac360572b06dc3fe0f5662a48ae12eaa2546aa68851b9b2a9486137b902f1a",
+      "workshopApi": {
+        "min": "1.2.0",
+        "maxExclusive": "2.0.0"
+      },
+      "luminaVersion": {
+        "min": "2.0.0"
+      },
+      "permissions": [
+        {
+          "name": "material.import",
+          "reason": "将探头测量拟合后的 Stage-A 耗材归档直接导入 Lumina 耗材库 / Import Stage-A filament archives into Lumina"
+        }
+      ],
+      "state": "active",
+      "revocation": null
+    }
+  ]
+}
