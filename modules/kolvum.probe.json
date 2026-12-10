@@ -9,8 +9,8 @@
       "version": "1.0.0",
       "releaseTag": "v1.0.0",
       "assetName": "kolvum.probe-1.0.0.lumina-workshop",
-      "assetBytes": 103516,
-      "sha256": "c36915d024545142271e575686138382698ce59e9cb1b22042fcee1446dc310c",
+      "assetBytes": 104478,
+      "sha256": "c57a42029f6a262b7debcfeb32ed0f35fafc0c07feec7011a1ffe26d721439e2",
       "manifestSha256": "52147bd9b0986a5db41ef74ec0c36e7dfb7dbb5d3b67557b397f39cdfeb5908d",
       "workshopApi": {
         "min": "1.2.0",
