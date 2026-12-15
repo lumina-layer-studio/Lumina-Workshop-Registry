@@ -27,9 +27,16 @@
         }
       ],
       "releaseTag": "v0.1.1",
-      "revocation": null,
+      "revocation": {
+        "message": {
+          "en-US": "Discontinued by the publisher. Installed copies keep working.",
+          "zh-CN": "作者已停止维护本模块，已安装的版本仍可正常使用。"
+        },
+        "reasonCode": "publisher-discontinued",
+        "severity": "low"
+      },
       "sha256": "7b6edab1009fb984595ae7faee988c65e3b3b36630db6dc47756e99d38c0e4e8",
-      "state": "active",
+      "state": "blocked",
       "version": "0.1.1",
       "workshopApi": {
         "maxExclusive": "2.0.0",
@@ -58,9 +65,16 @@
         }
       ],
       "releaseTag": "v0.1.8",
-      "revocation": null,
+      "revocation": {
+        "message": {
+          "en-US": "Discontinued by the publisher. Installed copies keep working.",
+          "zh-CN": "作者已停止维护本模块，已安装的版本仍可正常使用。"
+        },
+        "reasonCode": "publisher-discontinued",
+        "severity": "low"
+      },
       "sha256": "69de3f9a1d2dc460ccab61edebbdda7a1d284ce6a48c747f528fe4c987252859",
-      "state": "active",
+      "state": "blocked",
       "version": "0.1.8",
       "workshopApi": {
         "maxExclusive": "2.0.0",
