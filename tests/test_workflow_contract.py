@@ -27,7 +27,7 @@ ALLOWED_ACTIONS = {
     ),
     (
         "actions/upload-pages-artifact@"
-        "56afc609e74202658d3ffba0e8f6dda462b719fa"
+        "7b1f4a764d45c48632c6b24a0339c27f5614fb0b"
     ),
     (
         "actions/deploy-pages@"

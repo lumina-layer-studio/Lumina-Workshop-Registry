@@ -80,8 +80,20 @@ jobs:
           git add modules
           git commit -m "chore(registry): register newly published modules"
           git push --set-upstream origin "${branch}"
-          gh pr create \
+          if gh pr create \
             --base main \
             --head "${branch}" \
             --title "chore: review newly published Workshop releases" \
-            --body "Automated append-only candidates. Maintainer review is required; this workflow never merges."
+            --body "Automated append-only candidates. Maintainer review is required; this workflow never merges."; then
+            exit 0
+          fi
+          compare_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+          {
+            echo "## Automatic pull request creation was blocked"
+            echo
+            echo "The review branch was pushed. Open a pull request from the compare link."
+            echo
+            echo "- Branch: \`${branch}\`"
+            echo "- Compare: ${compare_url}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit 0
