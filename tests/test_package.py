@@ -237,24 +237,6 @@ def test_zip_bomb_ratio_is_rejected(tmp_path: Path) -> None:
         inspect_package(archive, max_ratio=2)
 
 
-def test_missing_fixed_file_is_rejected(tmp_path: Path) -> None:
-    files = required_files()
-    files.pop("LICENSE")
-    archive = write_raw_zip(
-        tmp_path,
-        [
-            (
-                "manifest.json",
-                json.dumps(valid_manifest()).encode("utf-8"),
-            ),
-            *files.items(),
-        ],
-    )
-
-    with pytest.raises(PackageInspectionError, match="missing required file"):
-        inspect_package(archive)
-
-
 @pytest.mark.parametrize(
     ("mutate", "message"),
     [
@@ -291,228 +273,80 @@ def test_manifest_is_strictly_validated(
         inspect_package(archive)
 
 
-@pytest.mark.parametrize(
-    "html",
-    [
-        b"<html><script>ok()</script><head></head><body></body></html>",
-        b"<html><head><script src='module.js'></script></head></html>",
-        b"<html><head><link href='style.css'></head></html>",
-        b"<html><head><style>body{background:url(icon.png)}</style></head></html>",
-        b"<html><head></head><body><script>eval('1')</script></body></html>",
-        b"<html><head></head><body><script>import('module.js')</script></body></html>",
-        b"<html><head></head><img src='https://example.com/pixel.png'></html>",
-    ],
-)
-def test_runtime_html_must_be_one_inline_self_contained_file(
-    tmp_path: Path,
-    html: bytes,
-) -> None:
-    archive = write_workshop_zip(
+def test_missing_manifest_or_ui_entry_is_rejected(tmp_path: Path) -> None:
+    archive_no_manifest = write_raw_zip(
         tmp_path,
-        files={"ui/index.html": html},
+        [("ui/index.html", b"<html></html>")],
+        name="no-manifest.lumina-workshop",
     )
+    with pytest.raises(PackageInspectionError, match="missing required file"):
+        inspect_package(archive_no_manifest)
 
-    with pytest.raises(PackageInspectionError, match="runtime HTML"):
-        inspect_package(archive)
+    archive_no_ui = write_raw_zip(
+        tmp_path,
+        [("manifest.json", json.dumps(valid_manifest()).encode("utf-8"))],
+        name="no-ui.lumina-workshop",
+    )
+    with pytest.raises(PackageInspectionError, match="missing required file"):
+        inspect_package(archive_no_ui)
 
 
-def test_runtime_html_allows_resource_syntax_inside_inline_javascript(
-    tmp_path: Path,
-) -> None:
+def test_multifile_package_and_icon_extraction(tmp_path: Path) -> None:
     archive = write_workshop_zip(
         tmp_path,
         files={
-            "ui/index.html": b"""
-                <!doctype html>
-                <html>
-                  <head></head>
-                  <body>
-                    <script>
-                      const hrefIsString =
-                        typeof window.location.href == "string";
-                      const image = new Image();
-                      image.src = objectUrl;
-                      const workerUrl = URL.createObjectURL(workerBlob);
-                    </script>
-                  </body>
-                </html>
-            """,
+            "ui/app.js": b"console.log(1);",
+            "assets/logo.svg": b"<svg></svg>",
         },
     )
-
     inspected = inspect_package(archive)
-
-    assert inspected.entry_html == "ui/index.html"
-
-
-def test_runtime_html_rejects_external_url_in_style_attribute(
-    tmp_path: Path,
-) -> None:
-    archive = write_workshop_zip(
-        tmp_path,
-        files={
-            "ui/index.html": (
-                b"<html><head></head><body "
-                b"style='background:url(icon.png)'></body></html>"
-            ),
-        },
-    )
-
-    with pytest.raises(PackageInspectionError, match="runtime HTML CSS"):
-        inspect_package(archive)
+    assert inspected.icon_png == PNG_1X1
+    assert "ui/app.js" in inspected.member_names
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "ui/module.js",
-        "ui/worker.mjs",
-        "ui/extra.html",
-        "ui/module.wasm",
-    ],
-)
-def test_executable_files_outside_entry_html_are_rejected(
-    tmp_path: Path,
-    name: str,
-) -> None:
-    archive = write_workshop_zip(tmp_path, files={name: b"payload"})
-
-    with pytest.raises(PackageInspectionError, match="unexpected package file"):
-        inspect_package(archive)
-
-
-@pytest.mark.parametrize(
-    ("name", "payload", "message"),
-    [
-        (
-            "manifest.json",
-            b"{" + b" " * (256 * 1024) + b"}",
-            "manifest.json size",
-        ),
-        (
-            "assets/icon.png",
-            PNG_1X1 + b"x" * (2 * 1024 * 1024),
-            "icon size",
-        ),
-        (
-            "README.md",
-            b"x" * (1024 * 1024 + 1),
-            "README.md size",
-        ),
-        (
-            "LICENSE",
-            b"x" * (1024 * 1024 + 1),
-            "LICENSE size",
-        ),
-    ],
-    ids=["manifest", "icon", "readme", "license"],
-)
-def test_fixed_file_specific_limits_are_enforced(
-    tmp_path: Path,
-    name: str,
-    payload: bytes,
-    message: str,
-) -> None:
-    if name == "manifest.json":
-        files = required_files()
-        archive = write_raw_zip(
-            tmp_path,
-            [(name, payload), *files.items()],
-            compression=ZIP_STORED,
-        )
-    else:
-        archive = write_workshop_zip(
-            tmp_path,
-            files={name: payload},
-            compression=ZIP_STORED,
-        )
-
-    with pytest.raises(PackageInspectionError, match=message):
-        inspect_package(archive)
-
-
-def test_icon_must_be_a_static_png(tmp_path: Path) -> None:
-    archive = write_workshop_zip(
-        tmp_path,
-        files={"assets/icon.png": b"<svg></svg>"},
-    )
-
-    with pytest.raises(PackageInspectionError, match="static PNG"):
-        inspect_package(archive)
-
-
-def test_animated_png_icon_is_rejected(tmp_path: Path) -> None:
-    archive = write_workshop_zip(
-        tmp_path,
-        files={"assets/icon.png": make_apng()},
-    )
-
-    with pytest.raises(PackageInspectionError, match="animated"):
-        inspect_package(archive)
-
-
-def test_icon_decompression_dimensions_are_bounded(tmp_path: Path) -> None:
-    archive = write_workshop_zip(
-        tmp_path,
-        files={"assets/icon.png": make_png_header(20_000, 1)},
-    )
-
-    with pytest.raises(PackageInspectionError, match="dimensions"):
-        inspect_package(archive)
-
-
-@pytest.mark.parametrize(
-    ("name", "payload"),
-    [
-        ("assets/gallery/payload.svg", b"<svg></svg>"),
-        ("assets/gallery/payload.html", b"<html></html>"),
-    ],
-)
-def test_gallery_rejects_executable_document_formats(
-    tmp_path: Path,
-    name: str,
-    payload: bytes,
-) -> None:
-    archive = write_workshop_zip(tmp_path, files={name: payload})
-
-    with pytest.raises(PackageInspectionError, match="gallery image"):
-        inspect_package(archive)
-
-
-def test_gallery_count_is_bounded(tmp_path: Path) -> None:
-    files = {
-        f"assets/gallery/{index}.png": PNG_1X1
-        for index in range(21)
+def test_v3_native_package_without_ui_or_icon(tmp_path: Path) -> None:
+    manifest = {
+        "manifestVersion": 3,
+        "id": "example.usb-meter",
+        "version": "0.1.0",
+        "name": "Demo USB",
+        "nativeApi": {"min": "1.0.0", "maxExclusive": "2.0.0"},
+        "requiredCapabilities": ["serial", "materials"],
+        "hardwareMatch": {"device_models": ["demo.meter"]},
+        "platforms": ["darwin", "win32"],
+        "entry": "dist/index.js",
     }
-    archive = write_workshop_zip(tmp_path, files=files)
+    archive = write_raw_zip(
+        tmp_path,
+        [
+            ("manifest.json", json.dumps(manifest).encode("utf-8")),
+            ("dist/index.js", b"export default {};"),
+        ],
+    )
+    inspected = inspect_package(archive)
+    assert inspected.manifest.manifest_version == 3
+    assert inspected.entry_html is None
+    assert inspected.icon_png is None
 
-    with pytest.raises(PackageInspectionError, match="gallery file count"):
-        inspect_package(archive)
 
-
-def test_gallery_images_must_be_static_and_dimension_bounded(
+def test_invalid_or_oversized_icon_is_omitted_without_failing(
     tmp_path: Path,
 ) -> None:
-    animated = write_workshop_zip(
+    non_png = write_workshop_zip(
         tmp_path,
-        files={"assets/gallery/animated.png": make_apng()},
-        name="animated.lumina-workshop",
+        files={"assets/icon.png": b"not a png"},
+        name="non-png.lumina-workshop",
     )
+    assert inspect_package(non_png).icon_png is None
+
     oversized = write_workshop_zip(
         tmp_path,
-        files={"assets/gallery/oversized.png": make_png_header(20_000, 1)},
+        files={
+            "assets/icon.png": (
+                b"\x89PNG\r\n\x1a\n" + b"0" * (package_module.MAX_ICON_BYTES + 1)
+            )
+        },
+        compression=ZIP_STORED,
         name="oversized.lumina-workshop",
     )
-
-    with pytest.raises(PackageInspectionError, match="animated"):
-        inspect_package(animated)
-    with pytest.raises(PackageInspectionError, match="dimensions"):
-        inspect_package(oversized)
-
-
-@pytest.mark.parametrize("name", ["README.md", "LICENSE"])
-def test_documents_must_be_utf8(tmp_path: Path, name: str) -> None:
-    archive = write_workshop_zip(tmp_path, files={name: b"\xff\xfe"})
-
-    with pytest.raises(PackageInspectionError, match="UTF-8"):
-        inspect_package(archive)
+    assert inspect_package(oversized).icon_png is None

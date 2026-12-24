@@ -487,18 +487,143 @@ class WorkshopManifestV2(StrictFrozenModel):
         return self
 
 
-AnyWorkshopManifest = WorkshopManifest | WorkshopManifestV2
+native_platforms = ("darwin", "win32", "linux", "web")
+NativePlatform = Literal["darwin", "win32", "linux", "web"]
+
+
+class HardwareMatch(StrictFrozenModel):
+    device_models: tuple[str, ...] = Field(min_length=1, max_length=64)
+
+    @field_validator("device_models")
+    @classmethod
+    def device_models_are_lowercase(
+        cls, values: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        normalized: list[str] = []
+        for item in values:
+            cleaned = item.strip()
+            if not cleaned or cleaned != cleaned.lower():
+                raise ValueError(
+                    "device_models entries must be non-empty lowercase strings"
+                )
+            normalized.append(cleaned)
+        if len(normalized) != len(set(normalized)):
+            raise ValueError("device_models must be unique")
+        return tuple(normalized)
+
+
+def normalize_localized_text(
+    value: str | LocalizedText | None,
+    fallback: str | LocalizedText | None = None,
+) -> LocalizedText | None:
+    """Normalize a single string or bilingual object into LocalizedText."""
+
+    if isinstance(value, LocalizedText):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped:
+            return LocalizedText.model_validate(
+                {"zh-CN": stripped, "en-US": stripped}
+            )
+    if fallback is not None:
+        return normalize_localized_text(fallback)
+    return None
+
+
+class WorkshopManifestV3(BaseModel):
+    """Native module manifest (manifestVersion: 3)."""
+
+    model_config = ConfigDict(
+        extra="ignore",
+        frozen=True,
+        populate_by_name=False,
+    )
+
+    manifest_version: Literal[3] = Field(alias="manifestVersion")
+    id: str = Field(min_length=3, max_length=128)
+    version: str
+    name: str | LocalizedText
+    summary: str | LocalizedText | None = None
+    description: str | LocalizedText | None = None
+    publisher: str | None = Field(default=None, min_length=1, max_length=200)
+    native_api: ApiRange = Field(alias="nativeApi")
+    lumina_version: LuminaRange | None = Field(
+        default=None, alias="luminaVersion"
+    )
+    required_capabilities: tuple[str, ...] = Field(
+        default=(), alias="requiredCapabilities", max_length=32
+    )
+    hardware_match: HardwareMatch | None = Field(
+        default=None, alias="hardwareMatch"
+    )
+    platforms: tuple[NativePlatform, ...] | None = Field(
+        default=None, min_length=1, max_length=4
+    )
+
+    @field_validator("id")
+    @classmethod
+    def module_id_is_safe(cls, value: str) -> str:
+        return _validate_module_id(value)
+
+    @field_validator("version")
+    @classmethod
+    def version_is_semver(cls, value: str) -> str:
+        return validate_semver(value)
+
+    @field_validator("publisher")
+    @classmethod
+    def publisher_is_not_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _validate_publisher(value)
+
+    @field_validator("name")
+    @classmethod
+    def name_is_not_blank(
+        cls, value: str | LocalizedText
+    ) -> str | LocalizedText:
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("name must not be blank")
+        return value
+
+    @field_validator("required_capabilities")
+    @classmethod
+    def capabilities_are_unique(
+        cls, values: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        cleaned = tuple(item.strip() for item in values)
+        if any(not item for item in cleaned):
+            raise ValueError("requiredCapabilities must not contain blanks")
+        if len(cleaned) != len(set(cleaned)):
+            raise ValueError("requiredCapabilities must be unique")
+        return cleaned
+
+    @field_validator("platforms")
+    @classmethod
+    def platforms_are_unique(
+        cls, values: tuple[NativePlatform, ...] | None
+    ) -> tuple[NativePlatform, ...] | None:
+        if values is None:
+            return None
+        if len(values) != len(set(values)):
+            raise ValueError("platforms must be unique")
+        return values
+
+
+AnyWorkshopManifest = WorkshopManifest | WorkshopManifestV2 | WorkshopManifestV3
 
 
 class InspectedPackage(StrictFrozenModel):
     archive_path: Path
-    manifest: WorkshopManifest | WorkshopManifestV2
-    entry_html: str
+    manifest: WorkshopManifest | WorkshopManifestV2 | WorkshopManifestV3
+    entry_html: str | None = None
     compressed_bytes: int = Field(ge=0)
     unpacked_bytes: int = Field(ge=0)
     archive_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     member_names: tuple[str, ...]
+    icon_png: bytes | None = None
 
 
 class Revocation(StrictFrozenModel):
@@ -655,12 +780,111 @@ def _validate_versions(
 
 
 class ModuleSource(StrictFrozenModel):
-    schema_version: Literal[1] = Field(alias="schemaVersion")
+    """Minimal module registration record in modules/<id>.json."""
+
+    id: str = Field(min_length=3, max_length=128)
+    repository: str = Field(min_length=1, max_length=500)
+    official: bool = False
+    name: str | LocalizedText | None = None
+    summary: str | LocalizedText | None = None
+    publisher: str | None = Field(default=None, min_length=1, max_length=200)
+
+    _module_id_is_safe = field_validator("id")(_validate_module_id)
+    _repository_is_github_https = field_validator("repository")(
+        _validate_repository
+    )
+
+    @field_validator("publisher")
+    @classmethod
+    def publisher_is_not_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _validate_publisher(value)
+
+    @field_validator("name", "summary")
+    @classmethod
+    def text_is_not_blank(
+        cls, value: str | LocalizedText | None
+    ) -> str | LocalizedText | None:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("text field must not be blank")
+            return stripped
+        return value
+
+
+class UnifiedBackendCapability(StrictFrozenModel):
+    name: str
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class UnifiedRegistryVersionV12(StrictFrozenModel):
+    version: str
+    manifest_version: Literal[1, 2] = Field(alias="manifestVersion")
+    download_url: DownloadURL = Field(alias="downloadUrl")
+    asset_bytes: int = Field(alias="assetBytes", gt=0, le=100 * 1024 * 1024)
+    sha256: FileDigest
+    workshop_api: ApiRange = Field(alias="workshopApi")
+    lumina_version: LuminaRange = Field(alias="luminaVersion")
+    permissions: tuple[Permission, ...] = Field(max_length=32)
+    backend_capabilities: tuple[UnifiedBackendCapability, ...] | None = Field(
+        default=None, alias="backendCapabilities", max_length=8
+    )
+
+    @field_validator("version")
+    @classmethod
+    def version_is_semver(cls, value: str) -> str:
+        return validate_semver(value)
+
+    @model_validator(mode="after")
+    def validate_v12_contract(self) -> UnifiedRegistryVersionV12:
+        _validate_permission_api(self.permissions, self.workshop_api.minimum)
+        if self.manifest_version == 1 and self.backend_capabilities is not None:
+            raise ValueError("v1 version must not include backendCapabilities")
+        if self.manifest_version == 2 and self.backend_capabilities is None:
+            raise ValueError("v2 version must include backendCapabilities")
+        return self
+
+
+class UnifiedRegistryVersionV3(StrictFrozenModel):
+    version: str
+    manifest_version: Literal[3] = Field(alias="manifestVersion")
+    download_url: DownloadURL = Field(alias="downloadUrl")
+    asset_bytes: int = Field(alias="assetBytes", gt=0, le=100 * 1024 * 1024)
+    sha256: FileDigest
+    native_api: ApiRange = Field(alias="nativeApi")
+    lumina_version: LuminaRange | None = Field(
+        default=None, alias="luminaVersion"
+    )
+    required_capabilities: tuple[str, ...] = Field(
+        default=(), alias="requiredCapabilities", max_length=32
+    )
+    hardware_match: HardwareMatch | None = Field(
+        default=None, alias="hardwareMatch"
+    )
+    platforms: tuple[NativePlatform, ...] | None = Field(
+        default=None, min_length=1, max_length=4
+    )
+
+    @field_validator("version")
+    @classmethod
+    def version_is_semver(cls, value: str) -> str:
+        return validate_semver(value)
+
+
+UnifiedRegistryVersion = UnifiedRegistryVersionV12 | UnifiedRegistryVersionV3
+
+
+class UnifiedRegistryModule(StrictFrozenModel):
     module_id: str = Field(alias="moduleId", min_length=3, max_length=128)
     repository: str = Field(min_length=1, max_length=500)
     official: bool
     publisher: str = Field(min_length=1, max_length=200)
-    versions: tuple[SourceVersion, ...] = Field(max_length=100)
+    name: LocalizedText
+    description: LocalizedText
+    icon_url: DownloadURL | None = Field(default=None, alias="iconUrl")
+    versions: tuple[UnifiedRegistryVersion, ...] = Field(max_length=100)
 
     _module_id_is_safe = field_validator("module_id")(_validate_module_id)
     _repository_is_github_https = field_validator("repository")(
@@ -671,8 +895,36 @@ class ModuleSource(StrictFrozenModel):
     )
 
     @model_validator(mode="after")
-    def versions_match_module_identity(self) -> ModuleSource:
-        _validate_versions(self.module_id, self.versions)
+    def versions_are_increasing(self) -> UnifiedRegistryModule:
+        previous: str | None = None
+        for version in self.versions:
+            if (
+                previous is not None
+                and compare_semver(version.version, previous) <= 0
+            ):
+                raise ValueError(
+                    "duplicate module version or versions not increasing"
+                )
+            previous = version.version
+        return self
+
+
+class UnifiedRegistryIndex(StrictFrozenModel):
+    generated_at: datetime = Field(alias="generatedAt")
+    modules: tuple[UnifiedRegistryModule, ...] = Field(max_length=5_000)
+
+    @field_validator("generated_at")
+    @classmethod
+    def generated_at_has_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("generatedAt must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def module_ids_are_unique(self) -> UnifiedRegistryIndex:
+        module_ids = [module.module_id for module in self.modules]
+        if len(module_ids) != len(set(module_ids)):
+            raise ValueError("duplicate module id in Registry")
         return self
 
 

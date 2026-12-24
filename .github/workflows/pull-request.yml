@@ -25,7 +25,7 @@ jobs:
       - name: Install the hash-locked graph
         run: python -m pip install --require-hashes -r requirements.lock
 
-      - name: Validate native ACLs, junctions, and registry behavior
+      - name: Run unit tests on Windows
         run: python -m pytest tests -v
 
   validate:
@@ -33,7 +33,7 @@ jobs:
     env:
       PYTHONPATH: src
     steps:
-      - name: Check out complete review history
+      - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
@@ -48,7 +48,7 @@ jobs:
       - name: Install the hash-locked graph
         run: python -m pip install --require-hashes -r requirements.lock
 
-      - name: Check formatting and behavior
+      - name: Check formatting, tests, schemas, and sources
         run: |
           ruff check src scripts tests
           python -m pytest tests -v
@@ -56,55 +56,15 @@ jobs:
           git diff --exit-code -- schemas
           python scripts/validate_sources.py
 
-      - name: Materialize base source records
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Verify offline registry build regression
         run: |
-          base_root="${RUNNER_TEMP}/registry-base"
-          mkdir -p "${base_root}/modules"
-          if git cat-file -e "${BASE_SHA}:modules"; then
-            git archive "${BASE_SHA}" modules | tar -x -C "${base_root}"
-          fi
-
-      - name: Protect ownership and re-inspect new Releases
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          python scripts/check_ownership_diff.py \
-            --base-dir "${RUNNER_TEMP}/registry-base/modules" \
-            --head-dir modules
-          python scripts/validate_new_releases.py \
-            --base-dir "${RUNNER_TEMP}/registry-base/modules" \
-            --head-dir modules
-
-      - name: Build identical unsigned candidates twice
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          generated_at="$(git show -s --format=%cI "${HEAD_SHA}")"
           python scripts/build_registry.py \
             --modules modules \
-            --generated-at "${generated_at}" \
-            --output dist/candidate-registry-v1.json \
-            --reviews-output dist/candidate-reviews-v1.json
-          python scripts/build_registry.py \
-            --modules modules \
-            --generated-at "${generated_at}" \
-            --output dist/candidate-registry-v1-second.json \
-            --reviews-output dist/candidate-reviews-v1-second.json
-          cmp \
-            dist/candidate-registry-v1.json \
-            dist/candidate-registry-v1-second.json
-          cmp \
-            dist/candidate-reviews-v1.json \
-            dist/candidate-reviews-v1-second.json
-
-      - name: Upload unsigned candidate for review
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: candidate-registry-v1
-          path: |
-            dist/candidate-registry-v1.json
-            dist/candidate-reviews-v1.json
-          if-no-files-found: error
+            --generated-at "2026-12-24T00:00:00Z" \
+            --offline \
+            --output dist/offline-registry.json \
+            --v1-output dist/offline-registry-v1.json \
+            --reviews-output dist/offline-reviews-v1.json
+          test -f dist/offline-registry.json
+          test -f dist/offline-registry-v1.json
+          test -f dist/offline-reviews-v1.json

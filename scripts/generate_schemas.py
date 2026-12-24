@@ -5,11 +5,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from workshop_registry.models import ModuleSource, RegistryIndex, ReviewIndex
+from workshop_registry.models import (
+    ModuleSource,
+    RegistryIndex,
+    ReviewIndex,
+    UnifiedRegistryIndex,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {
     "module-source-v1.schema.json": ModuleSource,
+    "registry.schema.json": UnifiedRegistryIndex,
     "registry-v1.schema.json": RegistryIndex,
     "reviews-v1.schema.json": ReviewIndex,
 }

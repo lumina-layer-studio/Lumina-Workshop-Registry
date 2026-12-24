@@ -71,3 +71,33 @@ def test_build_pages_refuses_linked_output(tmp_path: Path) -> None:
 
     assert list(target.iterdir()) == [original]
     assert original.read_text(encoding="utf-8") == "keep"
+
+
+def test_build_pages_includes_unified_registry_and_referenced_icons(
+    tmp_path: Path,
+) -> None:
+    index, signature = write_inputs(tmp_path)
+    unified = tmp_path / "unified-registry.json"
+    unified.write_text(
+        '{"generatedAt":"2026-12-24T00:00:00Z","modules":['
+        '{"moduleId":"kolvum.probe","iconUrl":'
+        '"https://example.github.io/Reg/icons/kolvum.probe/1.0.1.png"}'
+        "]}\n",
+        encoding="utf-8",
+    )
+    icons_dir = tmp_path / "icons"
+    (icons_dir / "kolvum.probe").mkdir(parents=True)
+    (icons_dir / "kolvum.probe" / "1.0.1.png").write_bytes(b"\x89PNG\r\n\x1a\n1")
+    (icons_dir / "kolvum.probe" / "1.0.0.png").write_bytes(b"\x89PNG\r\n\x1a\n0")
+
+    output = tmp_path / "pages"
+    build_pages(
+        registry=unified,
+        icons_dir=icons_dir,
+        index=index,
+        signature=signature,
+        output=output,
+    )
+    assert (output / "registry.json").read_bytes() == unified.read_bytes()
+    assert (output / "icons" / "kolvum.probe" / "1.0.1.png").is_file()
+    assert not (output / "icons" / "kolvum.probe" / "1.0.0.png").exists()
