@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from .models import InspectedPackage, validate_semver
-from .package import PackageInspectionError, inspect_package
+from .package import MAX_ICON_BYTES, PackageInspectionError, inspect_package
 
 MAX_RELEASE_ASSET_BYTES = 100 * 1024 * 1024
 MAX_RELEASE_METADATA_BYTES = 2 * 1024 * 1024
@@ -508,6 +508,131 @@ def inspect_release(
                 manifest_sha256=package.manifest_sha256,
                 package=package,
             )
+
+    if client is not None:
+        return perform(client)
+    with httpx.Client(timeout=_timeout()) as owned_client:
+        return perform(owned_client)
+
+
+def parse_repo_owner_name(repository: str) -> tuple[str, str]:
+    """Return (owner, repo) for a validated GitHub repository URL."""
+
+    return _validate_repository(repository)
+
+
+def list_repo_releases(
+    repository: str,
+    *,
+    client: httpx.Client | None = None,
+    max_pages: int = 10,
+) -> list[dict]:
+    """Fetch public GitHub releases for a repository (paginated)."""
+
+    owner, repo = _validate_repository(repository)
+
+    def perform(active_client: httpx.Client) -> list[dict]:
+        releases: list[dict] = []
+        for page in range(1, max_pages + 1):
+            url = (
+                f"https://api.github.com/repos/{owner}/{repo}/releases"
+                f"?per_page=100&page={page}"
+            )
+            payload = fetch_github_api_json(active_client, url)
+            if not isinstance(payload, list):
+                raise ReleaseInspectionError(
+                    "GitHub Releases list must be an array"
+                )
+            page_items = [item for item in payload if isinstance(item, dict)]
+            releases.extend(page_items)
+            if len(payload) < 100:
+                break
+        return releases
+
+    if client is not None:
+        return perform(client)
+    with httpx.Client(timeout=_timeout()) as owned_client:
+        return perform(owned_client)
+
+
+def download_and_inspect_release_asset(
+    url: str,
+    *,
+    expected_module_id: str,
+    expected_version: str,
+    client: httpx.Client | None = None,
+) -> tuple[DownloadedReleaseAsset, InspectedPackage]:
+    """Download one release asset once and inspect its package."""
+
+    expected_name = f"{expected_module_id}-{expected_version}.lumina-workshop"
+
+    def perform(
+        active_client: httpx.Client,
+    ) -> tuple[DownloadedReleaseAsset, InspectedPackage]:
+        with tempfile.TemporaryDirectory(
+            prefix="lumina-registry-asset-"
+        ) as temporary_directory:
+            destination = Path(temporary_directory) / expected_name
+            downloaded = download_release_asset(
+                url, destination, client=active_client
+            )
+            try:
+                package = inspect_package(downloaded.path)
+            except PackageInspectionError as exc:
+                raise ReleaseInspectionError(
+                    f"release package failed inspection: {exc}"
+                ) from exc
+            if package.manifest.id != expected_module_id:
+                raise ReleaseInspectionError(
+                    "release package module ID does not match"
+                )
+            if package.manifest.version != expected_version:
+                raise ReleaseInspectionError(
+                    "release package version does not match tag"
+                )
+            return downloaded, package
+
+    if client is not None:
+        return perform(client)
+    with httpx.Client(timeout=_timeout()) as owned_client:
+        return perform(owned_client)
+
+
+def fetch_icon_bytes(
+    url: str,
+    *,
+    client: httpx.Client | None = None,
+) -> bytes | None:
+    """Fetch a cached PNG icon over HTTPS; return None on any error."""
+
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return None
+
+    def perform(active_client: httpx.Client) -> bytes | None:
+        try:
+            response = active_client.get(
+                url,
+                headers={"User-Agent": "Lumina-Workshop-Registry/1"},
+                follow_redirects=True,
+            )
+        except httpx.HTTPError:
+            return None
+        if response.status_code != 200:
+            return None
+        data = response.content
+        if (
+            len(data) == 0
+            or len(data) > MAX_ICON_BYTES
+            or not data.startswith(b"\x89PNG\r\n\x1a\n")
+        ):
+            return None
+        return data
 
     if client is not None:
         return perform(client)

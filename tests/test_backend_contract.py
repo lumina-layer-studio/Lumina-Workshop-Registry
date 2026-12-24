@@ -3,32 +3,16 @@
 from __future__ import annotations
 
 import json
-from copy import deepcopy
 from pathlib import Path
-from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
 from pydantic import ValidationError
 
-from scripts import validate_new_releases
 from scripts.build_pages import build_pages
-from scripts.build_registry import (
-    RegistryBuildError,
-    _assert_review_matches_release,
-    build_registry,
-    build_registry_outputs,
-)
-from tests.test_build_registry import release_for, write_source
 from tests.test_package import PNG_1X1
-from workshop_registry.models import (
-    ModuleSource,
-    RegistryIndex,
-    ReviewIndex,
-    WorkshopManifestV2,
-)
+from workshop_registry.models import WorkshopManifestV2, catalog_permissions
 from workshop_registry.package import PackageInspectionError, inspect_package
-from workshop_registry.source_update import candidate_from_release
 
 GENERATED_AT = "2026-11-04T00:00:00Z"
 WHEEL_URL = "https://files.pythonhosted.org/packages/aa/demo-1.0.0-py3-none-any.whl"
@@ -133,13 +117,11 @@ def test_download_candidates_and_localized_manifest_fields(tmp_path: Path) -> No
     }]
     files = {"backend/main.py": MAIN, "backend/pylock.toml": LOCK.encode()}
     inspected = inspect_package(write_package(tmp_path, manifest, files))
-    release = SimpleNamespace(
-        package=inspected, tag="v1.0.0", asset_name=inspected.archive_path.name,
-        asset_bytes=inspected.archive_path.stat().st_size,
-        sha256=inspected.archive_sha256, manifest_sha256=inspected.manifest_sha256,
-    )
-    candidate = candidate_from_release(release)
-    assert candidate["permissions"] == [
+    projected = [
+        p.model_dump(by_alias=True, mode="json")
+        for p in catalog_permissions(inspected.manifest.permissions)
+    ]
+    assert projected == [
         {"name": "project.storage", "reason": "Save the document."}
     ]
 
@@ -156,54 +138,6 @@ def test_download_candidates_and_localized_manifest_fields(tmp_path: Path) -> No
     manifest["backend"]["artifacts"][0]["mirrors"] = ["http://cdn.example/labels.json"]
     with pytest.raises(ValidationError):
         WorkshopManifestV2.model_validate(manifest)
-
-
-@pytest.mark.parametrize("localized", [False, True])
-def test_release_checks_use_the_signed_permission_projection(
-    tmp_path: Path,
-    valid_source: dict,
-    monkeypatch: pytest.MonkeyPatch,
-    localized: bool,
-) -> None:
-    manifest = backend_manifest()
-    permission = {"name": "project.storage", "reason": "Save fixture projects."}
-    if localized:
-        manifest["workshopApi"]["min"] = "1.2.0"
-        permission["reasonI18n"] = {
-            "zh-CN": "保存测试工程",
-            "en-US": "Save fixture projects.",
-        }
-    manifest["permissions"] = [permission]
-    path = write_package(
-        tmp_path,
-        manifest,
-        {"backend/main.py": MAIN, "backend/pylock.toml": LOCK.encode()},
-    )
-    inspected = inspect_package(path)
-    release = SimpleNamespace(
-        package=inspected, tag="v1.0.0", asset_name=path.name,
-        asset_bytes=path.stat().st_size,
-        sha256=inspected.archive_sha256, manifest_sha256=inspected.manifest_sha256,
-    )
-    source = ModuleSource.model_validate({
-        **valid_source, "moduleId": manifest["id"], "publisher": manifest["publisher"],
-        "versions": [candidate_from_release(release)],
-    })
-    reviewed = source.versions[0]
-    monkeypatch.setattr(
-        validate_new_releases, "inspect_release", lambda **_kwargs: release
-    )
-    _assert_review_matches_release(source, reviewed, release)
-    validate_new_releases._assert_exact(source, reviewed)
-
-    modified_reason = reviewed.permissions[0].model_copy(
-        update={"reason": "Different reason."}
-    )
-    invalid_review = reviewed.model_copy(update={"permissions": (modified_reason,)})
-    with pytest.raises(RegistryBuildError):
-        _assert_review_matches_release(source, invalid_review, release)
-    with pytest.raises(ValueError, match="does not match"):
-        validate_new_releases._assert_exact(source, invalid_review)
 
 
 def test_explicit_new_null_fields_still_require_the_new_api() -> None:
@@ -244,74 +178,6 @@ def test_backend_manifest_accepts_project_snapshots_like_v1() -> None:
     ]
     snapshots = WorkshopManifestV2.model_validate(manifest).project_snapshots
     assert snapshots is not None and snapshots.schemas == ("editor/v1",)
-
-
-def reviewed_source(valid_source: dict, *, state: str = "active") -> dict:
-    source = deepcopy(valid_source)
-    version = source["versions"][0]
-    version["sha256"] = "0123456789abcdef" * 4
-    version["manifestSha256"] = "fedcba9876543210" * 4
-    version["workshopApi"] = {"min": "1.1.0", "maxExclusive": "2.0.0"}
-    version["backendReview"] = {
-        "scope": "backend-code",
-        "reviewer": "shmx",
-        "reviewedAt": "2026-11-04",
-    }
-    if state == "blocked":
-        version["state"] = "blocked"
-        version["revocation"] = {
-            "reasonCode": "abuse",
-            "severity": "high",
-            "message": {"zh-CN": "阻止", "en-US": "Blocked"},
-        }
-    return source
-
-
-def backend_release(source: ModuleSource, version: object) -> SimpleNamespace:
-    release = release_for(source, version)
-    release.package.manifest.manifest_version = 2
-    release.package.manifest.backend = object()
-    return release
-
-
-def test_reviews_are_published_separately_and_v1_index_is_unchanged(
-    tmp_path: Path, valid_source: dict
-) -> None:
-    reviewed = reviewed_source(valid_source)
-    plain = deepcopy(reviewed)
-    del plain["versions"][0]["backendReview"]
-    write_source(tmp_path / "reviewed", reviewed)
-    write_source(tmp_path / "plain", plain)
-    index, reviews = build_registry_outputs(
-        tmp_path / "reviewed", generated_at=GENERATED_AT, inspector=backend_release
-    )
-    plain_index = build_registry(
-        tmp_path / "plain", generated_at=GENERATED_AT, inspector=backend_release
-    )
-    assert index == plain_index
-    assert b"backendReview" not in index
-    # Older hosts parse the v1 index with this closed model.
-    RegistryIndex.model_validate_json(index)
-    parsed = ReviewIndex.model_validate_json(reviews)
-    assert [(item.module_id, item.version, item.sha256) for item in parsed.reviews] == [
-        ("lumina.bead-pattern", "1.0.0", "0123456789abcdef" * 4)
-    ]
-    assert reviews.endswith(b"\n")
-
-
-def test_review_requires_a_backend_package_and_skips_blocked_versions(
-    tmp_path: Path, valid_source: dict
-) -> None:
-    write_source(tmp_path / "frontend", reviewed_source(valid_source))
-    with pytest.raises(RegistryBuildError, match="manifest v2"):
-        build_registry_outputs(
-            tmp_path / "frontend", generated_at=GENERATED_AT, inspector=release_for
-        )
-    write_source(tmp_path / "blocked", reviewed_source(valid_source, state="blocked"))
-    _index, reviews = build_registry_outputs(
-        tmp_path / "blocked", generated_at=GENERATED_AT, inspector=backend_release
-    )
-    assert ReviewIndex.model_validate_json(reviews).reviews == ()
 
 
 def test_pages_publish_reviews_as_a_signed_pair(tmp_path: Path) -> None:

@@ -17,13 +17,13 @@ def validate_source_directory(directory: Path) -> tuple[ModuleSource, ...]:
         module = ModuleSource.model_validate_json(
             path.read_text(encoding="utf-8")
         )
-        if path.name != f"{module.module_id}.json":
+        if path.name != f"{module.id}.json":
             raise ValueError(
-                f"source filename must equal {module.module_id}.json"
+                f"source filename must equal {module.id}.json"
             )
-        if module.module_id in seen_ids:
-            raise ValueError(f"duplicate module id: {module.module_id}")
-        seen_ids.add(module.module_id)
+        if module.id in seen_ids:
+            raise ValueError(f"duplicate module id: {module.id}")
+        seen_ids.add(module.id)
         modules.append(module)
     return tuple(modules)
 

@@ -18,10 +18,6 @@ ALLOWED_ACTIONS = {
         "a26af69be951a213d495a4c3e4e4022e16d87065"
     ),
     (
-        "actions/upload-artifact@"
-        "ea165f8d65b6e75b540449e92b4886f43607fa02"
-    ),
-    (
         "actions/configure-pages@"
         "983d7736d9b0ae728b81ab479565c72886d7745b"
     ),
@@ -55,11 +51,14 @@ def used_actions(value: object) -> set[str]:
     return output
 
 
+def test_scan_releases_workflow_is_removed() -> None:
+    assert not (WORKFLOWS / "scan-releases.yml").exists()
+
+
 @pytest.mark.parametrize(
     "filename",
     [
         "pull-request.yml",
-        "scan-releases.yml",
         "publish-pages.yml",
     ],
 )
@@ -80,35 +79,18 @@ def test_pull_request_validation_is_read_only_and_complete() -> None:
     assert parsed["permissions"] == {"contents": "read"}
     assert "REGISTRY_ED25519_PRIVATE_KEY" not in text
     assert "pip install --require-hashes -r requirements.lock" in text
+    assert "ruff check src scripts tests" in text
+    assert "pytest tests -v" in text
     assert "scripts/validate_sources.py" in text
-    assert "scripts/check_ownership_diff.py" in text
-    assert "scripts/validate_new_releases.py" in text
-    assert text.count("scripts/build_registry.py") >= 2
-    assert "cmp " in text
-    assert "candidate-registry-v1.json" in text
+    assert "scripts/build_registry.py" in text
+    assert "--offline" in text
 
 
-def test_scanner_can_only_open_a_reviewable_source_pr() -> None:
-    text, parsed = workflow("scan-releases.yml")
-    assert set(parsed["on"]) == {"schedule", "workflow_dispatch"}
-    assert parsed["permissions"] == {
-        "contents": "write",
-        "pull-requests": "write",
-    }
-    assert "scripts/scan_releases.py" in text
-    assert "gh pr create" in text
-    assert "gh pr merge" not in text
-    assert "REGISTRY_ED25519_PRIVATE_KEY" not in text
-    assert "deploy-pages" not in text
-    assert '"${RUNNER_TEMP}/registry-base/modules"' in text
-    assert "--base-dir modules" not in text
-    assert "scripts/validate_new_releases.py" in text
-
-
-def test_publish_only_signs_protected_main() -> None:
+def test_publish_runs_on_main_schedule_and_dispatch() -> None:
     text, parsed = workflow("publish-pages.yml")
     assert parsed["on"] == {
         "push": {"branches": ["main"]},
+        "schedule": [{"cron": "17 * * * *"}],
         "workflow_dispatch": None,
     }
     job = parsed["jobs"]["publish"]
@@ -121,12 +103,9 @@ def test_publish_only_signs_protected_main() -> None:
     assert text.count("REGISTRY_ED25519_PRIVATE_KEY") == 2
     assert "scripts/sign_registry.py" in text
     assert text.count("scripts/verify_registry.py") >= 2
-    assert "find pages -maxdepth 1 -type f" in text
-    assert '"5"' in text
+    assert "pages/registry.json" in text
     assert "pages/registry-v1.json" in text
     assert "pages/registry-v1.sig" in text
-    # Backend reviews are a separately signed pair beside the v1 index.
-    assert "--reviews-output dist/reviews-v1.json" in text
     assert "pages/reviews-v1.json" in text
     assert "pages/reviews-v1.sig" in text
     assert text.count("scripts/sign_registry.py") == 2
@@ -135,28 +114,10 @@ def test_publish_only_signs_protected_main() -> None:
     assert "actions/deploy-pages@" in text
 
 
-@pytest.mark.parametrize(
-    ("filename", "job_name"),
-    [
-        ("pull-request.yml", "validate"),
-        ("publish-pages.yml", "publish"),
-        ("scan-releases.yml", "scan"),
-    ],
-)
-def test_live_release_checks_receive_the_github_api_token(
-    filename: str,
-    job_name: str,
-) -> None:
-    _text, parsed = workflow(filename)
-    job = parsed["jobs"][job_name]
+def test_live_release_build_receives_github_token() -> None:
+    _text, parsed = workflow("publish-pages.yml")
+    job = parsed["jobs"]["publish"]
     for step in job["steps"]:
         command = step.get("run", "")
-        if any(
-            script in command
-            for script in [
-                "scripts/build_registry.py",
-                "scripts/validate_new_releases.py",
-                "scripts/scan_releases.py",
-            ]
-        ):
+        if "scripts/build_registry.py" in command:
             assert step.get("env", {}).get("GITHUB_TOKEN") == "${{ github.token }}"
