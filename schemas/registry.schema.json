@@ -1,0 +1,387 @@
+{
+  "$defs": {
+    "ApiRange": {
+      "additionalProperties": false,
+      "properties": {
+        "maxExclusive": {
+          "title": "Maxexclusive",
+          "type": "string"
+        },
+        "min": {
+          "title": "Min",
+          "type": "string"
+        }
+      },
+      "required": [
+        "min",
+        "maxExclusive"
+      ],
+      "title": "ApiRange",
+      "type": "object"
+    },
+    "HardwareMatch": {
+      "additionalProperties": false,
+      "properties": {
+        "device_models": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Device Models",
+          "type": "array"
+        }
+      },
+      "required": [
+        "device_models"
+      ],
+      "title": "HardwareMatch",
+      "type": "object"
+    },
+    "LocalizedText": {
+      "additionalProperties": false,
+      "properties": {
+        "en-US": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "En-Us",
+          "type": "string"
+        },
+        "zh-CN": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Zh-Cn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zh-CN",
+        "en-US"
+      ],
+      "title": "LocalizedText",
+      "type": "object"
+    },
+    "LuminaRange": {
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "title": "Min",
+          "type": "string"
+        }
+      },
+      "required": [
+        "min"
+      ],
+      "title": "LuminaRange",
+      "type": "object"
+    },
+    "Permission": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "reason"
+      ],
+      "title": "Permission",
+      "type": "object"
+    },
+    "UnifiedBackendCapability": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "reason"
+      ],
+      "title": "UnifiedBackendCapability",
+      "type": "object"
+    },
+    "UnifiedRegistryModule": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "iconUrl": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iconurl"
+        },
+        "moduleId": {
+          "maxLength": 128,
+          "minLength": 3,
+          "title": "Moduleid",
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "official": {
+          "title": "Official",
+          "type": "boolean"
+        },
+        "publisher": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Publisher",
+          "type": "string"
+        },
+        "repository": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Repository",
+          "type": "string"
+        },
+        "versions": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/UnifiedRegistryVersionV12"
+              },
+              {
+                "$ref": "#/$defs/UnifiedRegistryVersionV3"
+              }
+            ]
+          },
+          "maxItems": 100,
+          "title": "Versions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "moduleId",
+        "repository",
+        "official",
+        "publisher",
+        "name",
+        "description",
+        "versions"
+      ],
+      "title": "UnifiedRegistryModule",
+      "type": "object"
+    },
+    "UnifiedRegistryVersionV12": {
+      "additionalProperties": false,
+      "properties": {
+        "assetBytes": {
+          "exclusiveMinimum": 0,
+          "maximum": 104857600,
+          "title": "Assetbytes",
+          "type": "integer"
+        },
+        "backendCapabilities": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/UnifiedBackendCapability"
+              },
+              "maxItems": 8,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backendcapabilities"
+        },
+        "downloadUrl": {
+          "maxLength": 2048,
+          "title": "Downloadurl",
+          "type": "string"
+        },
+        "luminaVersion": {
+          "$ref": "#/$defs/LuminaRange"
+        },
+        "manifestVersion": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Manifestversion",
+          "type": "integer"
+        },
+        "permissions": {
+          "items": {
+            "$ref": "#/$defs/Permission"
+          },
+          "maxItems": 32,
+          "title": "Permissions",
+          "type": "array"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "workshopApi": {
+          "$ref": "#/$defs/ApiRange"
+        }
+      },
+      "required": [
+        "version",
+        "manifestVersion",
+        "downloadUrl",
+        "assetBytes",
+        "sha256",
+        "workshopApi",
+        "luminaVersion",
+        "permissions"
+      ],
+      "title": "UnifiedRegistryVersionV12",
+      "type": "object"
+    },
+    "UnifiedRegistryVersionV3": {
+      "additionalProperties": false,
+      "properties": {
+        "assetBytes": {
+          "exclusiveMinimum": 0,
+          "maximum": 104857600,
+          "title": "Assetbytes",
+          "type": "integer"
+        },
+        "downloadUrl": {
+          "maxLength": 2048,
+          "title": "Downloadurl",
+          "type": "string"
+        },
+        "hardwareMatch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HardwareMatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "luminaVersion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LuminaRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "manifestVersion": {
+          "const": 3,
+          "title": "Manifestversion",
+          "type": "integer"
+        },
+        "nativeApi": {
+          "$ref": "#/$defs/ApiRange"
+        },
+        "platforms": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "darwin",
+                  "win32",
+                  "linux",
+                  "web"
+                ],
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platforms"
+        },
+        "requiredCapabilities": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Requiredcapabilities",
+          "type": "array"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "manifestVersion",
+        "downloadUrl",
+        "assetBytes",
+        "sha256",
+        "nativeApi"
+      ],
+      "title": "UnifiedRegistryVersionV3",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "generatedAt": {
+      "format": "date-time",
+      "title": "Generatedat",
+      "type": "string"
+    },
+    "modules": {
+      "items": {
+        "$ref": "#/$defs/UnifiedRegistryModule"
+      },
+      "maxItems": 5000,
+      "title": "Modules",
+      "type": "array"
+    }
+  },
+  "required": [
+    "generatedAt",
+    "modules"
+  ],
+  "title": "UnifiedRegistryIndex",
+  "type": "object"
+}

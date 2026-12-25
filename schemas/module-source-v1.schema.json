@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "LocalizedText": {
+      "additionalProperties": false,
+      "properties": {
+        "en-US": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "En-Us",
+          "type": "string"
+        },
+        "zh-CN": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Zh-Cn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zh-CN",
+        "en-US"
+      ],
+      "title": "LocalizedText",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Minimal module registration record in modules/<id>.json.",
+  "properties": {
+    "id": {
+      "maxLength": 128,
+      "minLength": 3,
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "official": {
+      "default": false,
+      "title": "Official",
+      "type": "boolean"
+    },
+    "publisher": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Publisher"
+    },
+    "repository": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Repository",
+      "type": "string"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Summary"
+    }
+  },
+  "required": [
+    "id",
+    "repository"
+  ],
+  "title": "ModuleSource",
+  "type": "object"
+}
